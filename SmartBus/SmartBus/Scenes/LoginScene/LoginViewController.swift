@@ -360,6 +360,13 @@ final class LoginViewController: UIViewController {
 // MARK: - UITextFieldDelegate
 
 extension LoginViewController: UITextFieldDelegate {
+    /// `identifier` tối đa 100 ký tự (04 §2.1); dài hơn server trả 400 VALIDATION_ERROR.
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        guard textField === identifierField.textField,
+              let current = textField.text, let swiftRange = Range(range, in: current) else { return true }
+        return current.replacingCharacters(in: swiftRange, with: string).count <= 100
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         if textField === identifierField.textField {
             passwordField.textField.becomeFirstResponder()
