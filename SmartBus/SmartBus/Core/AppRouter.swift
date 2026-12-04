@@ -88,6 +88,7 @@ final class AppRouter {
     func didLogout() {
         DriverTracking.shared.deactivate()
         RealtimeClient.shared.disconnect()
+        ImageLoader.shared.clear()
         session.clear()
         showLogin()
     }

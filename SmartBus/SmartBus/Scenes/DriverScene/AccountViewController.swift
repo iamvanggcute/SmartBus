@@ -128,8 +128,17 @@ final class AccountViewController: UITableViewController {
     private func checkAndConfirmLogout() {
         let manager = TripSessionManager.shared
         // Kiểm tra trên máy trước, dùng đúng câu của server (US16 AC2, AC3).
-        if manager.hasActiveTrip {
-            showAlert(title: "Chưa đăng xuất được", message: "Không thể đăng xuất khi đang có chuyến xe chưa hoàn tất")
+        if let active = manager.activeSession {
+            let date = AbsenceDate.short(active.trip.scheduledDate)
+            let alert = UIAlertController(
+                title: "Chưa đăng xuất được",
+                message: "Không thể đăng xuất khi đang có chuyến xe chưa hoàn tất\n(\(active.trip.direction.title) · xe \(active.manifest.vehicle.licensePlate) · ngày \(date))",
+                preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Đóng", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Mở chuyến", style: .default) { [weak self] _ in
+                self?.navigationController?.pushViewController(ManifestViewController(session: active), animated: true)
+            })
+            present(alert, animated: true)
             return
         }
         if manager.hasPendingOutbox {

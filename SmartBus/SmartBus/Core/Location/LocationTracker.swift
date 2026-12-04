@@ -26,7 +26,9 @@ final class LocationTracker: NSObject {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 10
+        // Không lọc theo quãng đường: xe đứng ở điểm đón vẫn có vị trí mới mỗi giây,
+        // nếu không phụ huynh thấy "Mất tín hiệu" sau 30 giây (05 §8.2).
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.activityType = .automotiveNavigation
         manager.pausesLocationUpdatesAutomatically = false
     }

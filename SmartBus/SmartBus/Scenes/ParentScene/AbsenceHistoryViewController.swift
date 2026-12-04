@@ -36,7 +36,7 @@ final class AbsenceHistoryViewController: UITableViewController {
         refreshControl = UIRefreshControl()
         refreshControl?.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
 
-        let create = UIBarButtonItem(title: "Tạo đơn", style: .prominent, target: self, action: #selector(createTapped))
+        let create = UIBarButtonItem(title: "Tạo đơn", style: .prominentCompat, target: self, action: #selector(createTapped))
         create.accessibilityLabel = "Tạo đơn xin nghỉ"
         navigationItem.rightBarButtonItem = create
 

@@ -190,7 +190,7 @@ final class ManifestViewController: UIViewController {
     private func updateNavigationItems() {
         var items: [UIBarButtonItem] = []
         if session.isActive {
-            let sos = UIBarButtonItem(title: "SOS", style: .prominent, target: self, action: #selector(openSOS))
+            let sos = UIBarButtonItem(title: "SOS", style: .prominentCompat, target: self, action: #selector(openSOS))
             sos.tintColor = Theme.danger
             sos.accessibilityLabel = "Báo khẩn cấp SOS"
             items.append(sos)
@@ -340,7 +340,7 @@ final class ManifestViewController: UIViewController {
         navigationController?.pushViewController(SyncStatusViewController(session: session), animated: true)
     }
 
-    private func showActions(for item: ManifestItem) {
+    private func showActions(for item: ManifestItem, from sourceView: UIView?) {
         guard session.isActive else {
             showAlert(title: item.fullName, message: "Bắt đầu chuyến trước khi điểm danh.")
             return
@@ -358,6 +358,12 @@ final class ManifestViewController: UIViewController {
             })
         }
         sheet.addAction(UIAlertAction(title: "Đóng", style: .cancel))
+        // iPad bắt buộc có chỗ neo cho action sheet, thiếu thì app crash.
+        if let popover = sheet.popoverPresentationController {
+            let anchor = sourceView ?? view!
+            popover.sourceView = anchor
+            popover.sourceRect = anchor.bounds
+        }
         present(sheet, animated: true)
     }
 
@@ -408,7 +414,7 @@ extension ManifestViewController: UITableViewDataSource, UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        showActions(for: filtered[indexPath.row])
+        showActions(for: filtered[indexPath.row], from: tableView.cellForRow(at: indexPath))
     }
 }
 

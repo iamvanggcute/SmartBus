@@ -31,6 +31,8 @@ enum ScanOutcome {
     case duplicate(ManifestItem)
     case needsAbsentConfirmation(ManifestItem, payload: String)
     case needsUnexpectedConfirmation(studentCode: String, payload: String)
+    /// Em ngoài danh sách vừa được cho lên xe trong 15 giây trước.
+    case duplicateUnexpected(studentCode: String)
     case wrongState(ManifestItem, title: String, message: String)
     case notInManifest(studentCode: String)
     case invalidFormat
@@ -152,9 +154,21 @@ final class TripSession {
     // MARK: - Tải manifest
 
     /// Tải manifest mới từ server và gộp với thao tác còn trong outbox.
-    func refreshFromServer() async {
-        guard let server = try? await service.manifest(tripId: tripId) else { return }
-        apply(server: server)
+    /// Tải lại manifest từ server. Trả `false` khi chuyến không còn mở được
+    /// (404 đã bị xoá, ví dụ nạp lại seed; 403 đã giao cho phụ xe khác) — phiên trên máy đã cũ.
+    @discardableResult
+    func refreshFromServer() async -> Bool {
+        do {
+            apply(server: try await service.manifest(tripId: tripId))
+            return true
+        } catch let error as APIError {
+            if case .server(let serverError) = error, serverError.status == 404 || serverError.status == 403 {
+                return false
+            }
+            return true // Mất mạng hoặc lỗi tạm thời: giữ nguyên dữ liệu trên máy.
+        } catch {
+            return true
+        }
     }
 
     func apply(server: ManifestResponse) {
@@ -222,11 +236,16 @@ final class TripSession {
 
     // MARK: - Quét QR (US05, US06, US08)
 
-    func handleScan(payload: String, mode: ScanMode) -> ScanOutcome {
+    func handleScan(payload rawPayload: String, mode: ScanMode) -> ScanOutcome {
         guard isActive else { return .tripNotActive }
+        // Gửi server đúng chuỗi đã kiểm tra (bỏ khoảng trắng / xuống dòng thừa của máy quét).
+        let payload = rawPayload.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let qr = StudentQR(payload: payload) else { return .invalidFormat }
 
         guard let item = items.first(where: { $0.studentCode == qr.studentCode }) else {
+            if let last = recentScans[qr.studentCode], Date().timeIntervalSince(last) < 15 {
+                return .duplicateUnexpected(studentCode: qr.studentCode)
+            }
             return mode == .board
                 ? .needsUnexpectedConfirmation(studentCode: qr.studentCode, payload: payload)
                 : .notInManifest(studentCode: qr.studentCode)
@@ -264,7 +283,10 @@ final class TripSession {
     /// Phụ xe xác nhận "Vẫn cho lên xe" với em ngoài danh sách (US06 AC4).
     /// Server sẽ thêm em vào manifest và báo giám sát viên khi đồng bộ.
     func confirmUnexpectedBoarding(payload: String) throws {
+        let payload = payload.trimmingCharacters(in: .whitespacesAndNewlines)
         try record(type: .boarded, method: .qr, item: nil, qrPayload: payload, targetEventId: nil)
+        // Thẻ còn trong khung camera: không hỏi lại trong 15 giây.
+        if let qr = StudentQR(payload: payload) { recentScans[qr.studentCode] = Date() }
     }
 
     private func recordScan(item: ManifestItem, type: AttendanceEventType, payload: String) -> ScanOutcome {
@@ -616,14 +638,25 @@ final class TripSessionManager {
     /// ở nơi khác (giám sát viên buộc kết thúc, script demo) mà máy chưa biết.
     func refreshActiveSessions() async {
         for session in sessions.values where session.isActive {
-            await session.refreshFromServer()
+            if await !session.refreshFromServer() { discard(tripId: session.tripId) }
         }
+    }
+
+    /// Bỏ phiên chuyến không còn trên server: xoá manifest và thao tác chờ gửi của chuyến đó
+    /// (server sẽ không bao giờ nhận được), rồi báo cho GPS / màn hình cập nhật.
+    func discard(tripId: String) {
+        sessions.removeValue(forKey: tripId)
+        store.removeOutbox(eventIds: store.outbox(tripId: tripId).map(\.eventId))
+        store.deleteManifest(tripId: tripId)
+        NotificationCenter.default.post(name: .tripSessionDidChange, object: nil)
     }
 
     /// `trip:status_changed` hoặc danh sách chuyến cho thấy chuyến đã đổi trạng thái.
     func handleStatusChanged(tripId: String) {
         guard let session = sessions[tripId] else { return }
-        Task { await session.refreshFromServer() }
+        Task {
+            if await !session.refreshFromServer() { discard(tripId: tripId) }
+        }
     }
 
     func reset() {

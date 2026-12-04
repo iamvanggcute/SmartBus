@@ -275,6 +275,7 @@ enum TimeFormat {
     private static let hourMinute: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "vi_VN")
+        formatter.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")
         formatter.dateFormat = "HH:mm"
         return formatter
     }()
@@ -282,6 +283,7 @@ enum TimeFormat {
     private static let fullDate: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "vi_VN")
+        formatter.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")
         formatter.dateFormat = "EEEE, dd/MM/yyyy"
         return formatter
     }()

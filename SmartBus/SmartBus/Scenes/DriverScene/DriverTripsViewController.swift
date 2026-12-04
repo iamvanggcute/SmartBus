@@ -76,6 +76,8 @@ final class DriverTripsViewController: UIViewController {
         let greeting = makeLabel(user.map { "Phụ xe · \($0.fullName)" }, size: 14, color: Theme.muted)
         let date = makeLabel(TimeFormat.today(), size: 13, color: Theme.muted)
         statusLabel.numberOfLines = 0
+        statusLabel.isUserInteractionEnabled = true
+        statusLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(statusTapped)))
         let header = UIStackView(arrangedSubviews: [greeting, date, statusLabel])
         header.axis = .vertical
         header.alignment = .leading
@@ -125,6 +127,13 @@ final class DriverTripsViewController: UIViewController {
 
     /// Mở lại app khi chuyến đang chạy: mở phiên chuyến để tiếp tục gửi GPS và đồng bộ.
     private func resumeActiveTrip() {
+        // Phiên đang chạy trên máy mà không có trong danh sách: hỏi lại server (có thể chuyến đã xong hoặc đã bị xoá).
+        if activeTripNotInList != nil {
+            Task {
+                await TripSessionManager.shared.refreshActiveSessions()
+                updateHeader()
+            }
+        }
         // Chuyến server báo đã xong / đã hủy mà máy vẫn giữ "đang chạy" → cập nhật lại.
         let manager = TripSessionManager.shared
         if let active = manager.activeSession,
@@ -143,11 +152,28 @@ final class DriverTripsViewController: UIViewController {
             let time = TimeFormat.time(ms: cachedAtMs)
             statusLabel.configure(isOfflineList ? "Đang offline · danh sách tải lúc \(time)" : "Đang offline",
                                   background: Theme.warningSoft, foreground: Theme.warningText)
+        } else if let other = activeTripNotInList {
+            // Chuyến đang chạy từ ngày khác không có trong "Chuyến hôm nay": cho mở để hoàn tất.
+            let date = AbsenceDate.short(other.trip.scheduledDate)
+            statusLabel.configure("Còn chuyến chưa hoàn tất ngày \(date) · Bấm để mở",
+                                  background: Theme.dangerSoft, foreground: Theme.dangerText)
         } else if pending > 0 {
             statusLabel.configure("Đang đồng bộ · \(pending) thao tác chờ gửi", background: Theme.warningSoft, foreground: Theme.warningText)
         } else {
             statusLabel.configure("Trực tuyến · Không có thao tác chờ gửi", background: Theme.successSoft, foreground: Theme.successText)
         }
+    }
+
+    /// Phiên chuyến đang chạy trên máy nhưng không nằm trong danh sách hôm nay.
+    private var activeTripNotInList: TripSession? {
+        guard let active = TripSessionManager.shared.activeSession,
+              !trips.contains(where: { $0.id == active.tripId && ($0.status == .active || $0.status == .scheduled) }) else { return nil }
+        return active
+    }
+
+    @objc private func statusTapped() {
+        guard let other = activeTripNotInList else { return }
+        navigationController?.pushViewController(ManifestViewController(session: other), animated: true)
     }
 
     @objc private func openAccount() {

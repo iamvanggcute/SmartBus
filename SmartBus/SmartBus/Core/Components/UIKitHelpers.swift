@@ -165,6 +165,14 @@ extension UIViewController {
 }
 
 /// Khung trắng bo góc có đổ bóng nhẹ (card).
+extension UIBarButtonItem.Style {
+    /// `.prominent` chỉ có từ iOS 26; máy cũ hơn dùng `.done` (chữ đậm).
+    static var prominentCompat: UIBarButtonItem.Style {
+        if #available(iOS 26.0, *) { return .prominent }
+        return .done
+    }
+}
+
 func makeCard(_ content: UIView, padding: CGFloat = 16) -> UIView {
     let card = UIView()
     card.backgroundColor = .white
