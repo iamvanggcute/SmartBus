@@ -205,7 +205,7 @@ final class TripMapViewController: UIViewController {
     private func setupNavigationItems() {
         var items: [UIBarButtonItem] = []
         if session.isActive {
-            let sos = UIBarButtonItem(title: "SOS", style: .prominent, target: self, action: #selector(openSOS))
+            let sos = UIBarButtonItem(title: "SOS", style: .prominentCompat, target: self, action: #selector(openSOS))
             sos.tintColor = Theme.danger
             items.append(sos)
         }

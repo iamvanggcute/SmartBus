@@ -9,8 +9,8 @@
 import UIKit
 
 enum AppConstants {
-    /// TODO: thay bằng số đường dây nóng thật của nhà trường.
-    static let schoolHotline = "0123 456 789"
+    /// Đường dây nóng của nhà trường, hiện trên màn hình SOS khi mất mạng.
+    static let schoolHotline = "0984 247 575"
 }
 
 final class SOSViewController: UIViewController {
@@ -220,7 +220,8 @@ final class SOSViewController: UIViewController {
         isSending = true
         updateNetwork()
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        let note = noteView.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Server nhận tối đa 1.000 ký tự (04 §10.7); dài hơn thì cắt bớt để SOS vẫn gửi được.
+        let note = String(noteView.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
         Task {
             do {
                 _ = try await session.sendSOS(category: category, note: note.isEmpty ? nil : note)

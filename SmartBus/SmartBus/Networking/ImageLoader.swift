@@ -25,26 +25,50 @@ final class ImageLoader {
         }
     }
 
+    /// Ảnh lưu trên máy quá hạn này thì tải lại (ảnh học sinh có thể được giám sát viên cập nhật).
+    private let diskMaxAge: TimeInterval = 6 * 60 * 60
+
     /// `path` dạng "/api/v1/students/<id>/photo". Trả `nil` nếu chưa có ảnh hoặc lỗi.
     func image(for path: String) async -> UIImage? {
         let key = path as NSString
         if let cached = memory.object(forKey: key) { return cached }
+        // Ảnh trên máy: còn mới thì dùng ngay; đã cũ thì giữ làm dự phòng khi mất mạng.
+        var stale: UIImage?
         if let file = fileURL(for: path), let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
-            memory.setObject(image, forKey: key)
-            return image
+            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let modified, Date().timeIntervalSince(modified) < diskMaxAge {
+                memory.setObject(image, forKey: key)
+                return image
+            }
+            stale = image
         }
-        guard let url = absoluteURL(for: path) else { return nil }
+        guard let url = absoluteURL(for: path) else { return stale }
         var request = URLRequest(url: url, timeoutInterval: APIConfig.timeout)
         if let token = SessionManager.shared.accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        guard let result = try? await session.data(for: request) else { return nil }
+        guard let result = try? await session.data(for: request) else { return stale }
         let (data, response) = result
         guard (response as? HTTPURLResponse)?.statusCode == 200,
-              let image = UIImage(data: data) else { return nil }
+              let image = UIImage(data: data) else {
+            // 404: học sinh không còn ảnh → bỏ bản cũ; lỗi khác thì dùng tạm bản cũ.
+            if (response as? HTTPURLResponse)?.statusCode == 404, let file = fileURL(for: path) {
+                try? FileManager.default.removeItem(at: file)
+                return nil
+            }
+            return stale
+        }
         memory.setObject(image, forKey: key)
         if let file = fileURL(for: path) { try? data.write(to: file, options: .atomic) }
         return image
+    }
+
+    /// Xóa mọi ảnh đã lưu (đăng xuất: người dùng sau không thấy ảnh học sinh của người trước).
+    func clear() {
+        memory.removeAllObjects()
+        guard let folder else { return }
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     /// Tải trước ảnh khi mở chuyến; ảnh lỗi thì bỏ qua (05 §6).

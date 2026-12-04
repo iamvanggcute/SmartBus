@@ -250,6 +250,10 @@ final class StudentScanViewController: UIViewController {
                         })
                      ])
 
+        case .duplicateUnexpected(let code):
+            haptic(.warning)
+            showCard(tone: .warning, title: "Vừa quét em này", message: "Mã \(code) đã được ghi lên xe trong 15 giây trước. Không ghi lại.", item: nil, autoHide: true)
+
         case .wrongState(let item, let title, let message):
             haptic(.warning)
             showCard(tone: .warning, title: title, message: "\(item.fullName). \(message)", item: item, autoHide: true)

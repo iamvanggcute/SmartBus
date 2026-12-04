@@ -73,6 +73,8 @@ struct AbsenceAIParseResponse: Decodable {
     let extracted: AbsenceAIExtracted?
     /// student_id | absence_date | session | reason
     let missingFields: [String]
+    /// AI_DISABLED | TIMEOUT | RATE_LIMITED | INVALID_RESPONSE | SERVICE_UNAVAILABLE (04 §11.4); null khi AI thành công.
+    let fallbackReason: String?
 }
 
 // MARK: - POST /parent/absence-requests

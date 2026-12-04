@@ -319,7 +319,7 @@ final class AbsenceFormViewController: UIViewController {
 
     private func apply(_ result: AbsenceAIParseResponse, raw: String) {
         guard result.aiSuccess, let extracted = result.extracted else {
-            fallbackToManual(raw: raw, message: "AI chưa đọc được nội dung. Vui lòng tự điền biểu mẫu, câu bạn gõ được giữ ở ô Lý do.")
+            fallbackToManual(raw: raw, message: Self.fallbackMessage(result.fallbackReason))
             return
         }
         aiRawText = result.rawInputText
@@ -343,6 +343,19 @@ final class AbsenceFormViewController: UIViewController {
         missingFields = ["student_id", "absence_date", "session"]
         if (reasonField.text ?? "").isEmpty { reasonField.text = String(raw.prefix(1000)) }
         showInfo(message, ai: false)
+    }
+
+    /// Câu hướng dẫn theo `fallback_reason` (04 §11.4); xử lý vẫn là mở biểu mẫu thường.
+    static func fallbackMessage(_ reason: String?) -> String {
+        let keep = " Vui lòng tự điền biểu mẫu, câu bạn gõ được giữ ở ô Lý do."
+        switch reason {
+        case "AI_DISABLED": return "Tính năng điền bằng AI đang tắt." + keep
+        case "TIMEOUT": return "AI phản hồi quá lâu." + keep
+        case "RATE_LIMITED": return "AI đang quá tải, thử lại sau ít phút." + keep
+        case "INVALID_RESPONSE": return "AI chưa đọc được nội dung." + keep
+        case "SERVICE_UNAVAILABLE": return "Chưa kết nối được dịch vụ AI." + keep
+        default: return "AI chưa đọc được nội dung." + keep
+        }
     }
 
     private static let fieldName = [
