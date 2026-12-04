@@ -165,6 +165,14 @@ final class TripSession {
             if case .server(let serverError) = error, serverError.status == 404 || serverError.status == 403 {
                 return false
             }
+            // Manifest chỉ trả cho chuyến scheduled/active: 409 nghĩa là chuyến đã kết thúc hoặc bị hủy ở nơi khác
+            // (giám sát viên buộc kết thúc). Đánh dấu xong trên máy để tắt GPS, mở khóa đăng xuất; thao tác còn chờ
+            // vẫn được gửi và server trả `TRIP_ALREADY_CLOSED` vào danh sách bị từ chối cho phụ xe xem.
+            if case .server(let serverError) = error, serverError.code == "INVALID_TRIP_STATUS", trip.status != .completed {
+                local.manifest.trip.status = .completed
+                try? store.saveManifest(local)
+                notify()
+            }
             return true // Mất mạng hoặc lỗi tạm thời: giữ nguyên dữ liệu trên máy.
         } catch {
             return true

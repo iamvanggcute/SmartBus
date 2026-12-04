@@ -148,9 +148,29 @@ final class RealtimeClient {
         if let heading { payload["heading"] = min(max(heading, 0), 360) }
         socket?.emitWithAck("gps:update", payload).timingOut(after: 10) { data in
             guard let ack = data.first as? [String: Any], ack["ok"] as? Bool == false else { return }
+            let code = ack["code"] as? String
             #if DEBUG
-            print("gps:update bị từ chối:", ack["code"] ?? "")
+            print("gps:update bị từ chối:", code ?? "")
             #endif
+            // Chuyến vừa hoàn tất / bị hủy / giao người khác: tải lại chuyến, hết "đang chạy" thì DriverTracking tắt GPS.
+            guard code == "INVALID_TRIP_STATUS" || code == "FORBIDDEN_RESOURCE" else { return }
+            MainActor.assumeIsolated {
+                TripSessionManager.shared.handleStatusChanged(tripId: tripId)
+            }
+        }
+    }
+
+    /// Server có thể tự ngắt socket khi thu hồi quyền xem một chuyến (04 §14.1, S1) mà không gửi `session:revoked`.
+    /// Khi đó thư viện không chắc tự nối lại, nên sau 3 giây nếu vẫn mất kết nối thì nối lại bằng token hiện tại;
+    /// sự kiện `.connect` sẽ gửi lại `trip:subscribe` cho các chuyến còn theo dõi.
+    /// `disconnect()` của app gỡ handler trước nên không đi vào đây.
+    private func reconnectIfDropped() {
+        guard let dropped = socket else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, self.socket === dropped, dropped.status == .disconnected,
+                  let token = SessionManager.shared.accessToken else { return }
+            dropped.connect(withPayload: ["token": token])
         }
     }
 
@@ -177,6 +197,7 @@ final class RealtimeClient {
         socket.on(clientEvent: .disconnect) { [weak self] _, _ in
             MainActor.assumeIsolated {
                 NotificationCenter.default.post(name: .realtimeStatusDidChange, object: self)
+                self?.reconnectIfDropped()
             }
         }
         // connect_error: message là mã lỗi (UNAUTHORIZED, TOKEN_EXPIRED, TOKEN_REVOKED, ACCOUNT_SUSPENDED, ACCOUNT_INACTIVE).
